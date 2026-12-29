@@ -94,6 +94,15 @@ import requireWhereInUpdate from "./rules/require-where-in-update.js";
 import snakeCaseColumnName from "./rules/snake-case-column-name.js";
 import snakeCaseTableName from "./rules/snake-case-table-name.js";
 
+// ESLint serializes the parser when it writes its cache (`eslint --cache`).
+// `postgresql-eslint-parser` does not expose `meta`, so without this ESLint
+// refuses to serialize `parser.parse` and exits with an error. The parser is
+// bundled into this package, so the plugin version identifies it.
+const parser = {
+  ...postgresqlParser,
+  meta: { name: "postgresql-eslint-parser", version },
+};
+
 const rules = {
   "align-column-definitions": alignColumnDefinitions,
   "align-values": alignValues,
@@ -214,7 +223,7 @@ plugin.configs = {
     files: ["**/*.sql"],
     plugins: { postgresql: plugin },
     languageOptions: {
-      parser: postgresqlParser,
+      parser,
     },
     rules: {
       "postgresql/consistent-fk-not-valid": "warn",
@@ -287,7 +296,7 @@ plugin.configs = {
     files: ["**/*.sql"],
     plugins: { postgresql: plugin },
     languageOptions: {
-      parser: postgresqlParser,
+      parser,
     },
     rules: {
       "postgresql/align-column-definitions": "warn",
@@ -314,7 +323,7 @@ plugin.configs = {
     files: ["**/*.sql"],
     plugins: { postgresql: plugin },
     languageOptions: {
-      parser: postgresqlParser,
+      parser,
     },
     rules: Object.fromEntries(
       Object.keys(rules).map((name) => [
