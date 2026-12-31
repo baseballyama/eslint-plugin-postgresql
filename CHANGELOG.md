@@ -1,5 +1,11 @@
 # eslint-plugin-postgresql
 
+## 0.32.1
+
+### Patch Changes
+
+- [#365](https://github.com/baseballyama/eslint-plugin-postgresql/pull/365) [`5eeb3d3`](https://github.com/baseballyama/eslint-plugin-postgresql/commit/5eeb3d3777f239c989ea10fe83b9af925349762f) Thanks [@baseballyama](https://github.com/baseballyama)! - `prefer-keyword-case` no longer changes only part of a multi-word type name. Its fix turned `timestamp without time zone` into `timestamp without TIME zone`, `double precision` into `double PRECISION`, and `interval day to second` into `interval day TO second`. Every word of a built-in type name is now left alone, as the first word already was.
+
 ## 0.32.0
 
 ### Minor Changes
