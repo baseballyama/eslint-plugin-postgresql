@@ -1,4 +1,4 @@
-import type { Linter } from "eslint";
+import type { AST, Linter } from "eslint";
 import { parse } from "postgresql-eslint-parser";
 import { PG_KEYWORDS_REQUIRING_QUOTES } from "../utils/pg-keywords.js";
 import {
@@ -287,38 +287,81 @@ const firstWordOf = (sql: string, from = 0): string | null => {
   return sql.slice(start, end).toUpperCase();
 };
 
+/** What comes right before an item of a list: a column definition, a CTE. */
+const LIST_ITEM_OPENINGS = new Set([",", "WITH", "RECURSIVE"]);
+
+/**
+ * Whether the SQL a placeholder stands for may end at `next`, the offset of
+ * the first thing after it. A name was accepted there but could not be
+ * followed by what comes next, so the `${...}` holds more than a name when
+ * that is:
+ *
+ * - the end of the statement, as in ``sql`SELECT * FROM a JOIN b ${on}` ``
+ * - a reserved word that starts the next clause, as in
+ *   ``sql`WITH ${ctes} SELECT ...` ``
+ * - the `)` of a parenthesis opened before the placeholder, as in
+ *   ``sql`SELECT * FROM (${query}) AS q` ``. A `)` that closes nothing is the
+ *   author's.
+ * - a `,` when the placeholder is a whole list item, as in
+ *   ``sql`WITH ${cte}, b AS (...) ...` ``. After part of an item, as in
+ *   `WHERE id = ${id}, active`, the `,` is the author's.
+ */
+const endsAt = (
+  sql: string,
+  next: number,
+  placeholderStart: number,
+  tokens: AST.Token[],
+): boolean => {
+  const char = sql.charAt(next);
+  if (char === ")") {
+    let depth = 0;
+    for (const { range, value } of tokens) {
+      if (range[0] >= placeholderStart) break;
+      if (value === "(") depth += 1;
+      else if (value === ")") depth -= 1;
+    }
+    return depth > 0;
+  }
+  if (char === ",") {
+    const previous = tokens.findLast(
+      ({ range }) => range[1] <= placeholderStart,
+    );
+    return LIST_ITEM_OPENINGS.has(previous?.value.toUpperCase() ?? "");
+  }
+  return (
+    next === sql.length ||
+    char === ";" ||
+    PG_KEYWORDS_REQUIRING_QUOTES.has(
+      firstWordOf(sql, next)?.toLowerCase() ?? "",
+    )
+  );
+};
+
 /**
  * Whether `sql` fails to parse because of a placeholder rather than the
  * author's SQL. A placeholder is an identifier, so where the `${...}` really
  * holds a clause or a list, the parser stops on the placeholder itself — or,
- * having accepted it as a name, right after it: at the end of the statement
- * (a `;` or nothing but comments may follow), as in
- * ``sql`SELECT * FROM a JOIN b ${on}` ``, or on a reserved word that
- * starts the next clause, as in ``sql`WITH ${ctes} SELECT ...` ``. Anything
- * else right after a placeholder, such as a stray comma or a misspelled
- * keyword, is the author's. An error the parser gives no position for cannot
- * be placed, so it is blamed on the placeholders too.
+ * having accepted it as a name, right after it, where `endsAt` tells the two
+ * apart. Anything else right after a placeholder, such as a stray comma or a
+ * misspelled keyword, is the author's. An error the parser gives no position
+ * for cannot be placed, so it is blamed on the placeholders too.
  */
 const failsOnPlaceholder = (
   sql: string,
   placeholders: OffsetRange[],
 ): boolean => {
-  const error = parse(sql).body.find((node) => node.type === "SQLParseError");
+  const program = parse(sql);
+  const error = program.body.find((node) => node.type === "SQLParseError");
   if (error === undefined) return false;
   const index = error.errorPosition?.index;
   if (index === undefined) return true;
-  const next = skipTrivia(sql, index);
-  const startsClause =
-    next === sql.length ||
-    sql.charAt(next) === ";" ||
-    PG_KEYWORDS_REQUIRING_QUOTES.has(
-      firstWordOf(sql, next)?.toLowerCase() ?? "",
-    );
-  return placeholders.some(
-    ([start, end]) =>
-      start <= index &&
-      (index < end || (startsClause && skipTrivia(sql, end) >= index)),
-  );
+  const nearest = placeholders.findLast(([start]) => start <= index);
+  if (nearest === undefined) return false;
+  const [start, end] = nearest;
+  if (index < end) return true;
+  const next = skipTrivia(sql, end);
+  const tokens = (program.tokens ?? []) as AST.Token[];
+  return next >= index && endsAt(sql, next, start, tokens);
 };
 
 const buildBlock = (

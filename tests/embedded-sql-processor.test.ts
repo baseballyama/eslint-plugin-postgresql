@@ -403,6 +403,22 @@ describe("processors/embedded-sql", () => {
     );
   });
 
+  it("stays silent when an interpolation holds a subquery or a whole list item", () => {
+    // The placeholder is accepted as a name, so the parse fails on the `)` or
+    // `,` after it, but only a query, a clause or a definition fits there.
+    const code = [
+      "const a = sql`SELECT u.id FROM (${union}) AS u`;",
+      "const b = sql`SELECT u.id FROM ( ${union} /* parts */ ) AS u`;",
+      "const c = sql`SELECT u.id FROM (orders JOIN users ${on}) AS u`;",
+      "const d = sql`WITH a AS (SELECT 1), ${cte}, b AS (SELECT 2) SELECT * FROM b`;",
+      "const e = sql`WITH ${cte}, b AS (SELECT 2) SELECT * FROM b`;",
+      "const f = sql`CREATE TABLE t (id INT, ${column}, name TEXT)`;",
+    ].join("\n");
+    expect(lintSql(code, { "postgresql/no-syntax-error": "error" })).toEqual(
+      [],
+    );
+  });
+
   it("lints the rest of a template that fails to parse on an interpolation", () => {
     // Rules that read tokens still run without a parse; only the syntax
     // error the placeholder caused is withheld.
@@ -454,6 +470,9 @@ describe("processors/embedded-sql", () => {
       "const b = sql`SELECT id FROM users WHERE id = ${id} ORDER BYY id`;",
       "const c = sql`SELECT id FROM users WHERE id = ${id} ANDD active`;",
       "const d = sql`SELECT id FROM users WHERE id = ${id},, active`;",
+      "const e = sql`SELECT id FROM users WHERE id = ${id})`;",
+      "const f = sql`SELECT id FROM users WHERE name = '(' || ${name})`;",
+      "const g = sql`SELECT id FROM users LIMIT ${offset}, 10`;",
     ].join("\n");
     expect(
       positionsOf(lintSql(code, { "postgresql/no-syntax-error": "error" })),
@@ -462,6 +481,9 @@ describe("processors/embedded-sql", () => {
       { ruleId: "postgresql/no-syntax-error", line: 2, column: 15 },
       { ruleId: "postgresql/no-syntax-error", line: 3, column: 15 },
       { ruleId: "postgresql/no-syntax-error", line: 4, column: 15 },
+      { ruleId: "postgresql/no-syntax-error", line: 5, column: 15 },
+      { ruleId: "postgresql/no-syntax-error", line: 6, column: 15 },
+      { ruleId: "postgresql/no-syntax-error", line: 7, column: 15 },
     ]);
   });
 

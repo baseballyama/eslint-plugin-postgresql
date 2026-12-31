@@ -197,11 +197,14 @@ What the processor picks up, and what it leaves alone:
   (unless `=` or `TO` follows). Reports and fixes that land on a placeholder
   are discarded rather than shown — the plugin will not tell you to rename an
   expression it cannot see. If the substituted text fails to parse on a
-  placeholder, or right after one at the end of the statement or on a
-  reserved word such as `SELECT`, no syntax error is reported: that `${...}`
-  holds a clause or a list, not a name. Rules that read tokens rather than
-  the syntax tree, such as `prefer-not-equals-operator`, still check the
-  template. A syntax error anywhere else is reported.
+  placeholder, or right after one where the SQL it stands for can end, no
+  syntax error is reported: that `${...}` holds a subquery, a clause or a
+  list, not a name. It can end at the end of the statement, at a reserved word
+  such as `SELECT`, at the `)` around it, as in `FROM (${query}) AS q`, or, when
+  it is a whole list item, at a `,`, as in `WITH ${cte}, b AS (...)`. Rules
+  that read tokens rather than the syntax tree, such as
+  `prefer-not-equals-operator`, still check the template. A syntax error
+  anywhere else is reported.
 - **Templates containing a `\` escape are skipped**, because the raw source
   and the string that actually reaches PostgreSQL differ there.
 - **Recognised tags** are `sql` (Drizzle, Kysely, postgres.js) and
