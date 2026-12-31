@@ -1,5 +1,11 @@
 # eslint-plugin-postgresql
 
+## 0.32.2
+
+### Patch Changes
+
+- [#363](https://github.com/baseballyama/eslint-plugin-postgresql/pull/363) [`b702037`](https://github.com/baseballyama/eslint-plugin-postgresql/commit/b702037ec923d1bd457014c3cc94086eb2e37b41) Thanks [@DBrotkatze](https://github.com/DBrotkatze)! - The `recommended`, `stylistic`, and `all` presets now give the bundled PostgreSQL parser a `meta` block with a name and version. `eslint --cache` can serialize the parser again instead of exiting with "The requested operation requires ESLint to serialize configuration data".
+
 ## 0.32.1
 
 ### Patch Changes
