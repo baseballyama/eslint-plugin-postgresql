@@ -1,0 +1,34 @@
+errors:
+  - messageId: expectedUpper
+    message: "SQL keyword 'create' should be uppercase: 'CREATE'."
+    line: 2
+    column: 1
+    endLine: 2
+    endColumn: 7
+  - messageId: expectedUpper
+    message: "SQL keyword 'table' should be uppercase: 'TABLE'."
+    line: 2
+    column: 8
+    endLine: 2
+    endColumn: 13
+  - messageId: expectedUpper
+    message: "SQL keyword 'select' should be uppercase: 'SELECT'."
+    line: 8
+    column: 1
+    endLine: 8
+    endColumn: 7
+  - messageId: expectedUpper
+    message: "SQL keyword 'from' should be uppercase: 'FROM'."
+    line: 8
+    column: 39
+    endLine: 8
+    endColumn: 43
+output: |-
+  -- The type name is left alone, but the keywords around it are not.
+  CREATE TABLE t (
+    a timestamp without time zone,
+    b double precision,
+    c interval day to second
+  );
+
+  SELECT a::timestamp(3) with time zone FROM t;

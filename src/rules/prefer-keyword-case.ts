@@ -1,3 +1,4 @@
+import type { AST } from "eslint";
 import type { RuleModule } from "../utils/rule.js";
 import type { Ast } from "postgresql-eslint-parser";
 
@@ -40,6 +41,71 @@ const TYPE_NAME_NODE_TYPES: ReadonlySet<string> = new Set([
   "names",
   "TypeName",
 ]);
+
+const INTERVAL_FIELDS: ReadonlySet<string> = new Set([
+  "year",
+  "month",
+  "day",
+  "hour",
+  "minute",
+  "second",
+]);
+
+// The AST gives only the first word of a type name a position. Collect the
+// words that follow it in multi-word built-in types (`double precision`,
+// `timestamp(3) with time zone`, `interval day to second`, `int array`).
+// Only some of them are tagged `Keyword`, so casing them would leave the name
+// in mixed case (`timestamp without TIME zone`).
+const collectTypeNameWords = (
+  tokens: readonly AST.Token[],
+  typeNameStarts: ReadonlySet<number>,
+): Set<number> => {
+  const words = new Set<number>();
+  const wordAt = (index: number): string | undefined =>
+    tokens[index]?.value.toLowerCase();
+  const skipParens = (index: number): number => {
+    if (wordAt(index) !== "(") return index;
+    const close = tokens.findIndex((t, i) => i > index && t.value === ")");
+    return close === -1 ? index : close + 1;
+  };
+
+  for (const [index, token] of tokens.entries()) {
+    if (token.type !== "Keyword" || !typeNameStarts.has(token.range[0])) {
+      continue;
+    }
+    let next = index + 1;
+    const take = (count: number): void => {
+      for (const end = next + count; next < end; next++) {
+        words.add(tokens[next]!.range[0]);
+      }
+    };
+
+    const first = wordAt(index);
+    if (first === "double" && wordAt(next) === "precision") {
+      take(1);
+    } else if (first === "time" || first === "timestamp") {
+      next = skipParens(next);
+      const qualifier = wordAt(next);
+      if (
+        (qualifier === "with" || qualifier === "without") &&
+        wordAt(next + 1) === "time" &&
+        wordAt(next + 2) === "zone"
+      ) {
+        take(3);
+      }
+    } else if (first === "interval") {
+      // `interval '1-2' year to month` has its value before the fields.
+      if (tokens[next]?.type === "String") next++;
+      if (INTERVAL_FIELDS.has(wordAt(next) ?? "")) {
+        take(1);
+        if (wordAt(next) === "to") take(2);
+      }
+    }
+    next = skipParens(next);
+    if (wordAt(next) === "array") take(1);
+  }
+  return words;
+};
 
 interface Positions {
   generalIdentifierStarts: Set<number>;
@@ -257,6 +323,7 @@ const rule: RuleModule = {
           scopedIdentifierNames,
           typeNameStarts,
         } = collectPositions(node);
+        const typeNameWords = collectTypeNameWords(tokens, typeNameStarts);
 
         // Resolve `IndexElem.name` / `Constraint.keys[*].sval` into
         // concrete token positions: for each (name, enclosing range),
@@ -304,6 +371,7 @@ const rule: RuleModule = {
 
         for (const token of tokens) {
           if (token.type !== "Keyword") continue;
+          if (typeNameWords.has(token.range[0])) continue;
           if (generalIdentifierStarts.has(token.range[0])) continue;
           if (
             isInRange(token.range[0], token.range[1], generalIdentifierRanges)
