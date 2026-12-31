@@ -70,6 +70,6 @@
     "eslint": "^8.57.1 || ^9.0.0 || ^10.0.0"
   },
   "dependencies": {
-    "@libpg-query/parser": "^17.6.10"
+    "@libpg-query/parser": "^17.8.0"
   }
 }
